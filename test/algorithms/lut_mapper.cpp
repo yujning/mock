@@ -10,7 +10,10 @@
 #include <mockturtle/networks/sequential.hpp>
 #include <mockturtle/traits.hpp>
 #include <mockturtle/views/mapping_view.hpp>
+#include <kitty/constructors.hpp>
+#include <cmath>
 
+#include <kitty/constructors.hpp>
 using namespace mockturtle;
 
 struct lut_custom_cost
@@ -332,5 +335,66 @@ TEST_CASE( "LUT map remapping LUT network", "[lut_mapper]" )
   auto const miter_ntk = *miter<klut_network>( ntk, res );
 
   CHECK( mapped_ntk.num_cells() == 1 );
+  CHECK( *equivalence_checking( miter_ntk ) == true );
+}
+
+TEST_CASE( "Map input truth table into 6-LUT network", "[lut_mapper1]" )
+{
+  klut_network ntk;
+
+  std::vector<klut_network::signal> inputs( 7u );
+  std::generate( inputs.begin(), inputs.end(), [&]() { return ntk.create_pi(); } );
+
+  kitty::dynamic_truth_table tt( 7u );
+  kitty::create_from_expression( tt, "a & b & c & d & e & f & g" );
+
+  const auto node = ntk.create_node( inputs, tt );
+  ntk.create_po( node );
+
+  mapping_view<klut_network, true> mapped_ntk{ ntk };
+
+  lut_map_params ps;
+  ps.cut_enumeration_ps.cut_size = 6u;
+  lut_map_inplace<decltype( mapped_ntk ), true>( mapped_ntk, ps );
+
+  auto const res = *collapse_mapped_network<klut_network>( mapped_ntk );
+  auto const miter_ntk = *miter<klut_network>( ntk, res );
+
+  CHECK( mapped_ntk.num_cells() == 2 );
+  CHECK( *equivalence_checking( miter_ntk ) == true );
+}
+
+TEST_CASE( "Map provided hex truth table into 6-LUT network", "[lut_mapper2]" )
+{
+  const std::string func =
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffff000000000000000000000000000000ffffffffffffffff000000000000000ffffffff00000003fffc0007f80f0f0";
+
+  const uint32_t total_bits = func.size() * 4;
+  REQUIRE( ( total_bits & ( total_bits - 1 ) ) == 0 );
+
+  const uint32_t num_vars =
+    static_cast<uint32_t>( std::log2( total_bits ) );
+
+  kitty::dynamic_truth_table tt( num_vars );
+  kitty::create_from_hex_string( tt, func );
+
+  klut_network ntk;
+  std::vector<klut_network::signal> inputs( num_vars );
+  std::generate( inputs.begin(), inputs.end(), [&]() { return ntk.create_pi(); } );
+
+  const auto node = ntk.create_node( inputs, tt );
+  ntk.create_po( node );
+
+  mapping_view<klut_network, true> mapped_ntk{ ntk };
+
+  lut_map_params ps;
+  ps.cut_enumeration_ps.cut_size = 6u;
+  ps.cut_enumeration_ps.minimize_truth_table = false; // ⭐关键
+  lut_map_inplace<decltype( mapped_ntk ), true>( mapped_ntk, ps );
+
+  auto const res = *collapse_mapped_network<klut_network>( mapped_ntk );
+  auto const miter_ntk = *miter<klut_network>( ntk, res );
+
+  CHECK( mapped_ntk.num_cells() > 1 );
   CHECK( *equivalence_checking( miter_ntk ) == true );
 }

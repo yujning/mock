@@ -8,6 +8,7 @@
 #include <mockturtle/networks/sequential.hpp>
 #include <mockturtle/traits.hpp>
 #include <mockturtle/views/mapping_view.hpp>
+#include <kitty/kitty.hpp>
 
 using namespace mockturtle;
 
@@ -230,4 +231,57 @@ TEST_CASE( "6-LUT mapping of a sequential k-LUT", "[sequential_lut_mapping]" )
 
   CHECK( mapped_klut.num_gates() == 2 );
   CHECK( mapped_klut.num_registers() == 1 );
+}
+
+TEST_CASE( "LUT mapping of 10-input truth table into 6-LUT network", "[lut_mapping1]" )
+{
+  /* 1. Create 10-input truth table (1024 bits) */
+  kitty::dynamic_truth_table tt( 10 );
+  /* 256 hex characters → 1024 bits */
+  const std::string hex =
+      "505F5F5F5F5F505F505F5F5F5F5F5F5050505F505F505F505F5F5F5F5F5F5F5F5F5F"
+      "505F5F5F5F505F505F5F5F5F5F5F5F5F5F5050505F50505F5F5F5F5F5F5F5F5F5F"
+      "5F40404040404040404040404040404040404040404040404040404040404040"
+      "4040404040404040404040404040404040404040404040404040404040404040";
+
+  kitty::create_from_hex_string( tt, hex );
+
+  /* 2. Create 10-input klut network */
+  klut_network ntk;
+  std::vector<klut_network::signal> pis;
+
+  for ( int i = 0; i < 10; ++i )
+  {
+    pis.push_back( ntk.create_pi() );
+  }
+
+  /* 3. Create LUT node for truth table */
+  auto root = ntk.create_node( pis, tt );
+  ntk.create_po( root );
+
+ CHECK( ntk.num_pis() == 10); 
+ CHECK( ntk.num_pos() == 1); 
+  CHECK( ntk.num_gates() == 1 ); /* Single 10-input LUT before mapping */
+
+  /* 4. Wrap mapping_view and perform 6-LUT mapping */
+  mapping_view<klut_network, true> mapped{ ntk };
+
+  lut_mapping_params ps;
+  ps.cut_enumeration_ps.cut_size = 6; /* Map to 6-LUT FPGA structure */
+
+  lut_mapping<mapping_view<klut_network, true>, true>( mapped, ps );
+
+  CHECK( mapped.has_mapping() );
+  /* Mapping on an existing k-LUT network preserves the original node as a
+     single LUT, even when the cut size is smaller than the node arity. */
+  CHECK( mapped.num_cells() == 1 );
+
+  /* 5. Collapse into actual 6-LUT network */
+  auto mapped_klut_opt = collapse_mapped_network<klut_network>( mapped );
+  REQUIRE( mapped_klut_opt.has_value() );
+  auto mapped_klut = *mapped_klut_opt;
+
+ CHECK( mapped_klut.num_pos() == 1); 
+ CHECK( mapped_klut.num_pis() == 10); 
+  CHECK( mapped_klut.num_gates() == 1 );
 }

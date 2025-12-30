@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Options
 option(MOCKTURTLE_BUILD_EXAMPLES "Build mockturtle examples" ON)
-option(MOCKTURTLE_BUILD_TESTS "Build mockturtle tests" OFF)
+option(MOCKTURTLE_BUILD_TESTS "Build mockturtle tests" ON)
 option(MOCKTURTLE_BUILD_EXPERIMENTS "Build mockturtle experiments" OFF)
 option(BILL_Z3 "Enable Z3 interface for bill library" OFF)
 option(MOCKTURTLE_ENABLE_COVERAGE "Enable coverage reporting for gcc/clang" OFF)
